@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Журнал проверок</title>
+<style>
+  :root{
+    --bg:#0d0f12; --panel:#15191f; --panel2:#1b2129; --line:#2a323d;
+    --text:#e8edf2; --muted:#8b98a5; --red:#ff5555; --green:#55ff55;
+    --gold:#ffaa00; --aqua:#55ffff;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+    font-family:"Consolas","Lucida Console","DejaVu Sans Mono","Courier New",monospace;
+  }
+  header{
+    padding:18px 22px 14px; border-bottom:1px solid var(--line);
+    display:flex; flex-wrap:wrap; gap:12px 20px; align-items:baseline;
+  }
+  h1{ margin:0; font-size:20px; letter-spacing:.4px; }
+  .meta{ color:var(--muted); font-size:13px; }
+  .meta b{ color:var(--text); font-weight:normal; }
+  .dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:var(--green); }
+  .dot.err{ background:var(--red); }
+  main{ padding:16px 22px 40px; }
+  .bar{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px; align-items:center; }
+  button{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line);
+    padding:7px 12px; font:inherit; font-size:13px; cursor:pointer; border-radius:4px;
+  }
+  button:hover{ border-color:var(--aqua); color:var(--aqua); }
+  input[type=text]{
+    background:var(--panel); color:var(--text); border:1px solid var(--line);
+    padding:7px 10px; font:inherit; font-size:13px; border-radius:4px; min-width:280px; outline:none;
+  }
+  input[type=text]:focus{ border-color:var(--aqua); }
+  .note{ color:var(--muted); font-size:12px; }
+  .wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:6px; }
+  table{ border-collapse:collapse; width:100%; font-size:13px; }
+  th,td{ padding:8px 10px; text-align:left; white-space:nowrap; border-bottom:1px solid var(--line); }
+  th{ background:var(--panel); color:var(--muted); font-weight:normal; position:sticky; top:0; }
+  tr:last-child td{ border-bottom:none; }
+  tbody tr:nth-child(even){ background:rgba(255,255,255,.02); }
+  tbody tr:hover{ background:rgba(85,255,255,.06); }
+  .ev-START{ color:var(--green); }
+  .ev-STOP{ color:var(--gold); }
+  .ev-PASSED{ color:var(--aqua); font-weight:bold; }
+  .owner{ color:#d58bff; font-weight:bold; }
+  .nick{ color:var(--gold); }
+  .real{ color:var(--aqua); }
+  .server{ color:var(--text); }
+  .anarchy{ color:var(--red); }
+  .empty{ padding:28px; text-align:center; color:var(--muted); }
+  a.back{ color:var(--muted); text-decoration:none; font-size:13px; }
+  a.back:hover{ color:var(--aqua); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Журнал проверок</h1>
+  <span class="meta"><span id="dot" class="dot"></span><span id="status">загрузка…</span></span>
+  <span class="meta">записей: <b id="count">0</b></span>
+  <span class="meta">обновление: <b id="updated">—</b></span>
+  <a class="back" href="/fakecheck.html">← окно FakeCheck</a>
+</header>
+<main>
+  <div class="bar">
+    <button id="refresh">Обновить</button>
+    <input id="filter" type="text" placeholder="Поиск: ник сборки, ник, сервер…" autocomplete="off">
+    <span class="note" id="storage"></span>
+  </div>
+  <div class="wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Время</th>
+          <th>Событие</th>
+          <th>Сборка (ник)</th>
+          <th>Ник</th>
+          <th>Реальный ник</th>
+          <th>Сервер</th>
+          <th>Анархия</th>
+          <th>Комната</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="8" class="empty">Загрузка…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+<script>
+(function(){
+  var rows = document.getElementById("rows");
+  var statusEl = document.getElementById("status");
+  var dot = document.getElementById("dot");
+  var countEl = document.getElementById("count");
+  var updatedEl = document.getElementById("updated");
+  var storageEl = document.getElementById("storage");
+  var filterEl = document.getElementById("filter");
+  var allEntries = [];
+
+  function pad(n){ return n < 10 ? "0" + n : "" + n; }
+  function fmtTime(ms){
+    if (!ms) return "—";
+    var d = new Date(ms);
+    return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) + " " +
+      pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  function cell(text, cls){
+    var td = document.createElement("td");
+    if (cls) td.className = cls;
+    td.textContent = text == null || text === "" ? "—" : String(text);
+    return td;
+  }
+
+  function render(list){
+    var q = (filterEl.value || "").trim().toLowerCase();
+    var entries = list || [];
+    if (q){
+      entries = entries.filter(function(e){
+        return [e.owner, e.nick, e.real, e.server, e.event, e.anarchy, e.room]
+          .some(function(v){ return String(v == null ? "" : v).toLowerCase().indexOf(q) !== -1; });
+      });
+    }
+    rows.textContent = "";
+    if (!entries.length){
+      var tr = document.createElement("tr");
+      var td = document.createElement("td");
+      td.colSpan = 8;
+      td.className = "empty";
+      td.textContent = q
+        ? "Ничего не найдено по запросу «" + filterEl.value.trim() + "»."
+        : "Записей пока нет. Запусти проверку в игре — она появится здесь.";
+      tr.appendChild(td);
+      rows.appendChild(tr);
+      return;
+    }
+    for (var i = 0; i < entries.length; i++){
+      var e = entries[i];
+      var tr = document.createElement("tr");
+      tr.appendChild(cell(fmtTime(e.at), ""));
+      tr.appendChild(cell(e.event, "ev-" + (e.event || "START")));
+      tr.appendChild(cell(e.owner || "local", "owner"));
+      tr.appendChild(cell(e.nick, "nick"));
+      tr.appendChild(cell(e.real, "real"));
+      tr.appendChild(cell(e.server, "server"));
+      tr.appendChild(cell(e.anarchy, "anarchy"));
+      tr.appendChild(cell(e.room, ""));
+      rows.appendChild(tr);
+    }
+  }
+
+  function load(){
+    fetch("/api/checklog?limit=200", { cache: "no-store" })
+      .then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function(data){
+        if (!data || !data.ok) throw new Error((data && data.error) || "bad response");
+        dot.className = "dot";
+        statusEl.textContent = "на связи";
+        allEntries = data.entries || [];
+        countEl.textContent = allEntries.length;
+        updatedEl.textContent = fmtTime(Date.now());
+        var storageNames = {
+          redis: "Upstash Redis (записи сохраняются)",
+          gist: "GitHub Gist (записи сохраняются)",
+          blob: "Vercel Blob (записи сохраняются)",
+          json: "JSON-файл на Python-сервере (записи сохраняются)",
+          memory: "память инстанса Vercel (записи могут пропасть при перезапуске)"
+        };
+        storageEl.textContent = "хранилище: " + (storageNames[data.storage] || storageNames.memory)
+          + " · авто-очистка: записи старше 10 дней удаляются автоматически";
+        render(allEntries);
+      })
+      .catch(function(err){
+        dot.className = "dot err";
+        statusEl.textContent = "ошибка: " + err.message;
+      });
+  }
+
+  document.getElementById("refresh").addEventListener("click", load);
+  filterEl.addEventListener("input", function(){ render(allEntries); });
+  load();
+  setInterval(load, 5000);
+})();
+</script>
+</body>
+</html>

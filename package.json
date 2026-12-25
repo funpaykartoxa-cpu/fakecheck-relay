@@ -1,0 +1,12 @@
+{
+  "name": "fakecheck-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FakeCheck journal + chat sync relay (Render Web Service, GitHub Gist storage)",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Настройки FakeCheck</title>
+<style>
+  :root{
+    --red:#ff5555; --aqua:#55ffff; --gold:#ffaa00; --yellow:#ffff55;
+    --green:#55ff55; --gray:#aaaaaa; --darkgray:#555555; --white:#ffffff;
+  }
+  *{ box-sizing:border-box; }
+  html,body{
+    margin:0; height:100%; overflow:hidden; background:#000; color:#fff;
+    font-family:"Consolas","Lucida Console","DejaVu Sans Mono","Courier New",monospace;
+    user-select:none;
+  }
+  input{ user-select:text; }
+
+  /* ---------- "игровой мир" на фоне ---------- */
+  #scene{
+    position:fixed; inset:0;
+    background:
+      radial-gradient(circle at 78% 18%, rgba(255,250,200,.9) 0 4%, rgba(255,240,160,.25) 4.2% 9%, transparent 9.2%),
+      linear-gradient(#5d9bff 0%, #8cc0ff 38%, #c9e4ff 52%, #6fa84c 52.2%, #4f8236 70%, #355d25 100%);
+  }
+  #scene::before{
+    content:""; position:absolute; inset:0;
+    background:
+      radial-gradient(ellipse 28% 10% at 18% 46%, rgba(255,255,255,.55), transparent 70%),
+      radial-gradient(ellipse 22% 8% at 62% 40%, rgba(255,255,255,.45), transparent 70%),
+      radial-gradient(ellipse 34% 12% at 86% 47%, rgba(255,255,255,.4), transparent 70%);
+  }
+  #scene::after{
+    content:""; position:absolute; left:0; right:0; top:52%; bottom:0;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.06) 0 6px, transparent 6px 12px),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 6px, transparent 6px 12px);
+    opacity:.55;
+  }
+  .vignette{ position:fixed; inset:0; pointer-events:none; box-shadow: inset 0 0 180px rgba(0,0,0,.55); }
+
+  #hint{
+    position:fixed; top:8px; left:8px; z-index:30;
+    font-size:13px; color:#fff; text-shadow:2px 2px 0 #222;
+    background:rgba(0,0,0,.35); padding:3px 8px; border-radius:2px;
+  }
+  #hint b{ color:var(--yellow); }
+
+  /* ---------- HUD: боссбар ---------- */
+  #bossbar{
+    position:fixed; top:6px; left:50%; transform:translateX(-50%); z-index:20;
+    width:364px; display:none; text-align:center;
+  }
+  #bossbar.show{ display:block; }
+  #bossLabel{
+    font-size:17px; line-height:22px; letter-spacing:.3px; color:var(--red);
+    text-shadow:2px 2px 0 rgba(0,0,0,.8); white-space:nowrap; margin-bottom:6px;
+  }
+  #bossTrack{
+    width:364px; height:10px; margin:0 auto; position:relative;
+    background:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.18) 0 2px, transparent 2px 6px),
+      linear-gradient(#5a0b0b,#8a1414 50%,#5a0b0b);
+    border:1px solid #2b0000;
+  }
+  #bossFill{
+    position:absolute; left:0; top:0; bottom:0; width:100%;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 2px, transparent 2px 6px),
+      linear-gradient(#ff5a5a,#e01f1f 45%,#a80f0f);
+  }
+
+  /* ---------- HUD: скорборд ---------- */
+  #sb{
+    position:fixed; top:4px; right:4px; z-index:20; width:212px; height:304px;
+    background:rgba(0,0,0,.753); display:block; overflow:hidden;
+    text-shadow:2px 2px 0 rgba(0,0,0,.75);
+  }
+  #sb .sb-title{
+    position:absolute; top:10px; left:0; right:0; text-align:center;
+    font-size:16px; line-height:20px; white-space:nowrap;
+  }
+  #sb .sb-frame-top{ position:absolute; left:0; right:0; top:36px; height:6px; background:#d31f4f; }
+  #sb .sb-frame-top2{ position:absolute; left:0; right:0; top:42px; height:2px; background:#8e0b30; }
+  #sb .sb-frame-left{ position:absolute; left:0; top:36px; bottom:0; width:10px; background:#d31f4f; }
+  #sb .sb-frame-left2{ position:absolute; left:10px; top:42px; bottom:0; width:2px; background:#8e0b30; }
+  #sb .sb-frame-bottom{ position:absolute; left:0; right:0; bottom:0; height:8px; background:#d31f4f; }
+  #sb .sb-row{ position:absolute; height:20px; font-size:15px; line-height:20px; white-space:nowrap; }
+  #sb .sb-icon{ position:absolute; }
+  #sb .sb-text{ position:absolute; }
+
+  /* ---------- HUD: чат ---------- */
+  #chatLog{
+    position:fixed; left:8px; bottom:46px; z-index:20;
+    width:min(760px, 64vw); max-height:62vh; overflow:hidden;
+    display:flex; flex-direction:column; justify-content:flex-end;
+    pointer-events:none;
+  }
+  .chat-line{
+    font-size:15px; line-height:21px; padding:1px 5px; white-space:pre-wrap;
+    text-shadow:2px 2px 0 rgba(0,0,0,.85);
+    background:rgba(0,0,0,.42);
+    transition:opacity .6s linear;
+  }
+  #chatBox{
+    position:fixed; left:8px; bottom:10px; z-index:21; width:min(560px, 60vw);
+    display:none;
+  }
+  #chatBox.show{ display:block; }
+  #chatInput{
+    width:100%; height:30px; background:rgba(0,0,0,.62); color:#fff;
+    border:2px solid rgba(255,255,255,.35); outline:none; padding:0 8px;
+    font:inherit; font-size:15px;
+  }
+  #chatInput::placeholder{ color:rgba(255,255,255,.45); }
+
+  /* ---------- окно настроек ---------- */
+  #guiLayer{
+    position:fixed; inset:0; z-index:40; display:flex; align-items:center; justify-content:center;
+    background:rgba(0,0,0,.45);
+  }
+  #guiLayer.hidden{ display:none; }
+  #panel{
+    width:448px; padding:12px 24px 16px;
+    background:rgba(14,14,16,.88);
+    border:2px solid #000;
+    box-shadow:0 0 0 2px #2c2c30, 0 24px 70px rgba(0,0,0,.8);
+    transform-origin:center center;
+  }
+  #p2p{
+    font-size:15px; line-height:20px; cursor:pointer; width:max-content;
+    text-shadow:2px 2px 0 rgba(0,0,0,.7);
+  }
+  #p2p.ok{ color:var(--green); }
+  #p2p.bad{ color:var(--red); }
+  #p2p:hover{ filter:brightness(1.15); }
+  #guiTitle{
+    text-align:center; font-size:20px; line-height:24px; margin:4px 0 10px;
+    text-shadow:2px 2px 0 #333; letter-spacing:.4px;
+  }
+  .row{ display:flex; margin-bottom:8px; }
+  .g8{ gap:8px; }
+  .cell{ flex:0 0 auto; }
+  .lbl{
+    height:16px; line-height:16px; font-size:12px; color:#9c9c9c;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    padding-left:1px;
+  }
+  .w400{ width:400px; }
+
+  .mc-input{
+    display:block; width:100%; height:34px; background:#000; color:#fff;
+    border:2px solid #a0a0a0; outline:none; padding:0 8px;
+    font:inherit; font-size:16px; line-height:30px;
+  }
+  .mc-input:focus{ border-color:#fff; }
+  .mc-input:disabled{ color:#8a8a8a; border-color:#5c5c5c; background:#0a0a0a; }
+
+  .mc-btn{
+    display:block; width:400px; height:34px; padding:0 6px; flex:0 0 auto;
+    font:inherit; font-size:16px; line-height:1; color:#fff; cursor:pointer;
+    text-shadow:2px 2px 0 #383838; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:#6f6f6f; border:2px solid #000;
+    box-shadow: inset 3px 3px 0 #9b9b9b, inset -3px -3px 0 #474747;
+  }
+  .mc-btn:hover:not(:disabled){
+    background:#7d86c9; box-shadow: inset 3px 3px 0 #b6bdf0, inset -3px -3px 0 #555c94;
+  }
+  .mc-btn:active:not(:disabled){
+    box-shadow: inset -3px -3px 0 #9b9b9b, inset 3px 3px 0 #474747;
+    padding-top:2px;
+  }
+  .mc-btn:disabled{ opacity:.75; cursor:default; }
+  .mc-btn.danger:hover:not(:disabled){
+    background:#b0473f; box-shadow: inset 3px 3px 0 #e2867d, inset -3px -3px 0 #6e241e;
+  }
+
+  /* цвета Minecraft */
+  .c-white{color:#ffffff} .c-gray{color:#aaaaaa} .c-darkgray{color:#555555}
+  .c-red{color:#ff5555} .c-aqua{color:#55ffff} .c-gold{color:#ffaa00}
+  .c-yellow{color:#ffff55} .c-green{color:#55ff55} .c-italic{font-style:italic}
+  .c-link{color:#55ff55}
+  #syncStatus{
+    font-size:12px; line-height:16px; margin:-4px 0 8px 1px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #syncStatus .dot{ display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; vertical-align:1px; background:currentColor; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="vignette"></div>
+
+<div id="hint"><b>M</b> — настройки FakeCheck</div>
+
+<!-- ===== HUD ===== -->
+<div id="bossbar">
+  <div id="bossLabel">Вы находитесь на проверке</div>
+  <div id="bossTrack"><div id="bossFill"></div></div>
+</div>
+
+<div id="sb">
+  <div class="sb-title">
+    <span class="c-gold">⚡ </span><span class="c-aqua" style="font-weight:700;text-decoration:underline" id="sbTitleText">Фларпия-214</span>
+  </div>
+  <div class="sb-frame-top"></div>
+  <div class="sb-frame-top2"></div>
+  <div class="sb-frame-left"></div>
+  <div class="sb-frame-left2"></div>
+  <div class="sb-frame-bottom"></div>
+
+  <div class="sb-row" style="top:54px;left:0;right:0">
+    <span class="sb-icon" style="left:18px"><span class="c-red">•</span></span>
+    <span class="sb-text" style="left:50px"><span class="c-aqua" id="sbNick">VexorX</span></span>
+  </div>
+  <div class="sb-row" style="top:74px;left:0;right:0">
+    <span class="sb-icon" style="left:28px"><span class="c-yellow">★</span></span>
+    <span class="sb-text" style="left:56px"><span class="c-gray">Ранг: </span><span class="c-gold">Игрок</span></span>
+  </div>
+  <div class="sb-row" style="top:94px;left:0;right:0">
+    <span class="sb-icon" style="left:28px"><span class="c-white">$</span></span>
+    <span class="sb-text" style="left:56px"><span class="c-gray">Монет: </span><span class="c-white" id="sbCoins">326,601</span></span>
+  </div>
+  <div class="sb-row" style="top:114px;left:0;right:0">
+    <span class="sb-icon" style="left:28px"><span class="c-gold">✪</span></span>
+    <span class="sb-text" style="left:56px"><span class="c-gray">Токенов: </span><span class="c-gold" id="sbTokens">435</span></span>
+  </div>
+  <div class="sb-row" style="top:134px;left:0;right:0">
+    <span class="sb-icon" style="left:28px"><span class="c-aqua">✿</span></span>
+    <span class="sb-text" style="left:56px"><span class="c-gray">Снежинок: </span><span class="c-aqua" id="sbSnowflakes">110</span></span>
+  </div>
+  <div class="sb-row" style="top:174px;left:0;right:0">
+    <span class="sb-icon" style="left:18px"><span class="c-red">▌</span></span>
+    <span class="sb-text" style="left:50px"><span class="c-aqua">Статистика</span></span>
+  </div>
+  <div class="sb-row" style="top:194px;left:0;right:0">
+    <span class="sb-text" style="left:26px"><span class="c-gray">Убийств: </span><span class="c-white"><span id="sbKills">5</span> ⚔</span></span>
+  </div>
+  <div class="sb-row" style="top:214px;left:0;right:0">
+    <span class="sb-text" style="left:26px"><span class="c-gray">Смертей: </span><span class="c-red"><span id="sbDeaths">4</span> ✖</span></span>
+  </div>
+  <div class="sb-row" style="top:234px;left:0;right:0">
+    <span class="sb-text" style="left:26px"><span class="c-gray">Наиграно: </span><span class="c-green" id="sbHours">23ч</span></span>
+  </div>
+  <div class="sb-row" style="top:274px;left:0;right:0">
+    <span class="sb-icon" style="left:18px"><span class="c-red">▌</span></span>
+    <span class="sb-text" style="left:50px"><span class="c-gray">Донат </span><span class="c-gold">/don</span></span>
+  </div>
+</div>
+
+<div id="chatLog"></div>
+<div id="chatBox">
+  <input id="chatInput" maxlength="256" autocomplete="off" spellcheck="false"
+         placeholder="Чат во время проверки… (Enter — отправить)">
+</div>
+
+<!-- ===== GUI ===== -->
+<div id="guiLayer">
+  <div id="panel">
+    <div id="p2p" class="ok" title="Нажмите, чтобы переключить состояние друга">P2P: Connected &amp; Syncing</div>
+    <div id="guiTitle">Настройки FakeCheck</div>
+
+    <div class="row">
+      <div class="cell w400"><div class="lbl">Nick</div><input class="mc-input" id="nameField" spellcheck="false" autocomplete="off"></div>
+    </div>
+
+    <div class="row">
+      <div class="cell w400"><div class="lbl">Анархия (цифра в заголовке)</div><input class="mc-input" id="titleDigitsField" inputmode="numeric" maxlength="6" spellcheck="false" autocomplete="off"></div>
+    </div>
+
+    <div class="row">
+      <div class="cell w400"><div class="lbl">ID для подключения (цифры)</div><input class="mc-input" id="connectIdField" inputmode="numeric" maxlength="12" spellcheck="false" autocomplete="off"></div>
+    </div>
+
+    <div id="syncStatus" class="c-gray"><span class="dot"></span><span id="syncStatusText">Синхра: выключена</span></div>
+
+    <div class="row">
+      <button class="mc-btn" id="sendMessageButton">Отправить сообщение проверки</button>
+    </div>
+    <div class="row" style="margin-bottom:0">
+      <button class="mc-btn" id="startStopButton">ЗАПУСТИТЬ ПРОВЕРКУ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ================= состояние ================= */
+  // Неизменяемые значения (как дефолт в моде)
+  const DEFAULTS = {
+    targetX: 48.015, targetY: 109.5, targetZ: -64.916,
+    targetYaw: 45.7, targetPitch: 2.5,
+    chatArrow: "->",
+    spoofedRank: "Игрок",
+    realNick: "VexorX",         // реальный ник, который видно, пока Nick пуст
+    scoreboardPrefix: "Фларпия-",
+    scoreboardDigitsDefault: "214",
+    hidePlayers: false,
+    antiAfk: true,
+    infiniteMode: true,
+    checkDurationMinutes: 5,
+  };
+
+  // Реальные значения скорборда до начала проверки (как на сервере)
+  const REAL_STATS = { kills: 5, deaths: 4, hours: 23, coins: 326601, tokens: 435, snowflakes: 110 };
+
+  const state = {
+    nick: "",                   // вписывает игрок; по умолчанию пусто
+    titleDigits: DEFAULTS.scoreboardDigitsDefault, // только цифра заголовка
+    connectId: "",              // ID, который вписывает игрок
+    spoofScoreboard: true,
+    isChecking: false,
+    p2pConnected: true,
+    lastPingTime: Date.now(),
+    // рандомная статистика (перегенерируется при каждом запуске проверки)
+    kills: 0, deaths: 0, hours: 0, coins: 0, tokens: 0, snowflakes: 0,
+  };
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+  function rollStats() {
+    state.kills      = randInt(5, 12);        // 5..12
+    state.deaths     = randInt(3, 10);        // 3..10
+    state.hours      = randInt(0, 50);        // 0..50
+    state.coins      = randInt(100000, 890000); // 100.000..890.000
+    state.tokens     = randInt(10, 2500);     // 10..2500
+    state.snowflakes = randInt(60, 200);      // 60..200
+  }
+
+  /* ================= DOM ================= */
+  const el = {
+    guiLayer: $("guiLayer"), panel: $("panel"), p2p: $("p2p"),
+    bossbar: $("bossbar"), bossFill: $("bossFill"),
+    sbTitleText: $("sbTitleText"), sbNick: $("sbNick"), sbCoins: $("sbCoins"),
+    sbTokens: $("sbTokens"), sbSnowflakes: $("sbSnowflakes"),
+    sbKills: $("sbKills"), sbDeaths: $("sbDeaths"), sbHours: $("sbHours"),
+    chatLog: $("chatLog"), chatBox: $("chatBox"), chatInput: $("chatInput"),
+    nameField: $("nameField"), titleDigitsField: $("titleDigitsField"), connectIdField: $("connectIdField"),
+    syncStatus: $("syncStatus"), syncStatusText: $("syncStatusText"),
+    sendMessageButton: $("sendMessageButton"), startStopButton: $("startStopButton"),
+  };
+
+  /* ================= синхронизация чата (Vercel /api/room) ================= */
+  // База API: тот же origin, если страница открыта с Vercel/локального сервера.
+  // Для file:// — localhost:3000 (node local-server.js); можно переопределить ?api=https://...
+  const API_BASE = (() => {
+    const q = new URLSearchParams(location.search).get("api");
+    if (q) return q.replace(/\/+$/, "");
+    if (location.protocol === "file:") return "http://localhost:3000";
+    return "";
+  })();
+
+  const SYNC = {
+    clientId: "fc-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+    room: null,        // ID комнаты, которую сейчас опрашиваем
+    after: 0,          // последний полученный seq
+    active: 0,         // сколько клиентов в комнате (по пингам)
+    ok: false,         // последний опрос успешен
+    polling: false,
+    timer: null,
+  };
+
+  async function syncSend(id, text) {
+    const res = await fetch(API_BASE + "/api/room", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, text, from: "fake", clientId: SYNC.clientId }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "send_failed");
+    return data;
+  }
+
+  async function syncPoll(id, after) {
+    const url = API_BASE + "/api/room?id=" + encodeURIComponent(id) +
+      "&after=" + after + "&clientId=" + encodeURIComponent(SYNC.clientId);
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "poll_failed");
+    return data;
+  }
+
+  function updateSyncStatus() {
+    const node = el.syncStatus;
+    const text = el.syncStatusText;
+    const id = state.connectId;
+
+    let cls = "c-gray";
+    let label = "Синхра: выключена";
+
+    if (id && state.isChecking) {
+      if (!SYNC.ok) { cls = "c-red"; label = "Синхра: " + id + " — нет связи с сервером…"; }
+      else if (SYNC.active >= 2) { cls = "c-green"; label = "Синхра: активна · ID " + id + " · участников: " + SYNC.active; }
+      else { cls = "c-yellow"; label = "Синхра: ID " + id + " — ожидание второго игрока…"; }
+    } else if (id) {
+      cls = "c-gray"; label = "Синхра: ID " + id + " — запустится вместе с проверкой";
+    }
+
+    node.className = cls;
+    text.textContent = label;
+  }
+
+  async function syncTick() {
+    if (SYNC.polling) return;
+    const room = SYNC.room;
+    if (!room) return;
+    SYNC.polling = true;
+    try {
+      const data = await syncPoll(room, SYNC.after);
+      if (SYNC.room !== room) return;
+      SYNC.ok = true;
+      SYNC.active = Number(data.active) || 0;
+      for (const m of data.messages || []) {
+        if (m.seq > SYNC.after) SYNC.after = m.seq;
+        // from === "fake" — это наши собственные сообщения, на фейк-стороне их не дублируем
+      }
+    } catch (e) {
+      if (SYNC.room === room) SYNC.ok = false;
+    } finally {
+      SYNC.polling = false;
+      updateSyncStatus();
+    }
+  }
+
+  // Опрашивать комнату, только пока идёт проверка и введён ID.
+  function syncSyncLoop() {
+    const room = (state.isChecking && state.connectId) ? state.connectId : null;
+    if (room !== SYNC.room) {
+      SYNC.room = room;
+      SYNC.after = 0;
+      SYNC.active = 0;
+      SYNC.ok = false;
+    }
+    if (room) {
+      if (!SYNC.timer) SYNC.timer = setInterval(syncTick, 1000);
+      syncTick();
+    } else if (SYNC.timer) {
+      clearInterval(SYNC.timer);
+      SYNC.timer = null;
+    }
+    updateSyncStatus();
+  }
+
+  /* ================= форматирование ================= */
+  function formatGrouped(raw) {
+    const value = String(raw ?? "").trim();
+    if (/^\d{4,}$/.test(value)) {
+      let out = "";
+      for (let i = 0; i < value.length; i++) {
+        if (i > 0 && (value.length - i) % 3 === 0) out += ",";
+        out += value[i];
+      }
+      return out;
+    }
+    return value;
+  }
+
+  /* ================= GUI ================= */
+  function loadFieldsFromState() {
+    el.nameField.value = state.nick;
+    el.titleDigitsField.value = state.titleDigits;
+    el.connectIdField.value = state.connectId;
+  }
+
+  function updateToggleTexts() {
+    el.startStopButton.textContent = state.isChecking ? "ВЫКЛ" : "ЗАПУСТИТЬ ПРОВЕРКУ";
+    el.startStopButton.classList.toggle("danger", state.isChecking);
+    for (const inp of el.panel.querySelectorAll("input")) inp.disabled = state.isChecking;
+    el.sendMessageButton.disabled = state.isChecking;
+  }
+
+  function updateP2P() {
+    const alive = state.p2pConnected && (Date.now() - state.lastPingTime < 5000);
+    el.p2p.className = alive ? "ok" : "bad";
+    el.p2p.textContent = alive ? "P2P: Connected & Syncing" : "P2P: Waiting for friend...";
+  }
+
+  /* ================= HUD: скорборд ================= */
+  // Скорборд статичен: разметка, стиль, размер, положение и иконки не меняются.
+  // Подменяются только 8 значений: ник, анархия (цифра заголовка), монеты,
+  // токены, снежинки, убийства, смерти, часы. Ранг остаётся "Игрок" всегда.
+  function updateScoreboard() {
+    const checking = state.isChecking;
+    const stats = checking ? state : REAL_STATS;
+
+    const nick = checking && state.nick.trim() !== "" ? state.nick.trim() : DEFAULTS.realNick;
+    const digits = checking
+      ? (state.titleDigits.replace(/\D/g, "") || DEFAULTS.scoreboardDigitsDefault)
+      : DEFAULTS.scoreboardDigitsDefault;
+
+    el.sbTitleText.textContent = DEFAULTS.scoreboardPrefix + digits;
+    el.sbNick.textContent = nick;
+    el.sbCoins.textContent = formatGrouped(stats.coins);
+    el.sbTokens.textContent = formatGrouped(stats.tokens);
+    el.sbSnowflakes.textContent = String(stats.snowflakes);
+    el.sbKills.textContent = String(stats.kills);
+    el.sbDeaths.textContent = String(stats.deaths);
+    el.sbHours.textContent = stats.hours + "ч";
+  }
+
+  /* ================= HUD: боссбар ================= */
+  function updateHud() {
+    const checking = state.isChecking;
+    el.bossbar.classList.toggle("show", checking);
+    el.chatBox.classList.toggle("show", checking);
+    if (checking) el.bossFill.style.width = "100%"; // бесконечный таймер
+  }
+
+  /* ================= HUD: чат ================= */
+  const MAX_CHAT_LINES = 40;
+  function addChat(html, opts = {}) {
+    const line = document.createElement("div");
+    line.className = "chat-line";
+    line.innerHTML = html;
+    if (opts.ttl) {
+      setTimeout(() => { line.style.opacity = "0"; setTimeout(() => line.remove(), 650); }, opts.ttl);
+    }
+    el.chatLog.appendChild(line);
+    while (el.chatLog.children.length > MAX_CHAT_LINES) el.chatLog.firstElementChild.remove();
+    return line;
+  }
+
+  const R  = s => '<span class="c-red">' + s + "</span>";
+  const A  = s => '<span class="c-aqua">' + s + "</span>";
+  const G  = s => '<span class="c-gold">' + s + "</span>";
+  const W  = s => '<span class="c-white">' + s + "</span>";
+
+  // Ровно 3 сообщения о скачивании AnyDesk / RustDesk
+  function sendCheckMessages() {
+    addChat(R("AnyDesk: ") + '<span class="c-link">https://download.anydesk.com/AnyDesk.exe</span>');
+    addChat(R("RustDesk: ") + '<span class="c-link">https://github.com/16Depression16/FRI/releases</span>');
+    addChat(G("(зеркало) ") + '<span class="c-link">https://cloud.mail.ru/public/an9A/bPWhDxRav</span>');
+  }
+
+  function sendFakeCheckerMessage() {
+    addChat(
+      W("[") + A("Проверяющий") + G(" \u00b7 ") + A("Вы") + W("]") + G(" \u00b7 ") +
+      W("Примите запрос на подключение. У вас 2 минуты. Также можете установить другую программу для проверки AnyDesk/RustDesk и предоставить ID в чат.")
+    );
+  }
+
+  /* ================= запуск / остановка проверки ================= */
+  function startCheck() {
+    // «Применить спуфер» всегда активно: значения полей уже в state (обновляются на лету)
+    rollStats();
+    state.isChecking = true;
+    syncSyncLoop();
+
+    sendCheckMessages(); // всегда 3 сообщения, таймер бесконечный
+
+    closeGui();
+    updateToggleTexts();
+    updateScoreboard();
+    updateHud();
+  }
+
+  function stopCheck() {
+    if (!state.isChecking) return;
+    state.isChecking = false;
+    syncSyncLoop();
+    updateToggleTexts();
+    updateScoreboard();
+    updateHud();
+  }
+
+  /* ================= окно ================= */
+  let guiOpen = true;
+  function fitPanel() {
+    const needW = 448 + 16, needH = el.panel.offsetHeight + 16;
+    const scale = Math.min(1, window.innerWidth / needW, window.innerHeight / needH);
+    el.panel.style.transform = "scale(" + scale.toFixed(4) + ")";
+  }
+  function openGui() {
+    guiOpen = true;
+    el.guiLayer.classList.remove("hidden");
+    loadFieldsFromState();
+    updateToggleTexts();
+    updateP2P();
+    requestAnimationFrame(fitPanel);
+  }
+  function closeGui() {
+    guiOpen = false;
+    el.guiLayer.classList.add("hidden");
+  }
+
+  /* ================= события ================= */
+  // Nick: живой ввод, по умолчанию пусто
+  el.nameField.addEventListener("input", () => {
+    state.nick = el.nameField.value;
+    updateScoreboard();
+  });
+
+  // Только цифра заголовка
+  el.titleDigitsField.addEventListener("input", () => {
+    el.titleDigitsField.value = el.titleDigitsField.value.replace(/\D/g, "").slice(0, 6);
+    state.titleDigits = el.titleDigitsField.value;
+    updateScoreboard();
+  });
+  el.titleDigitsField.addEventListener("blur", () => {
+    if (el.titleDigitsField.value === "") el.titleDigitsField.value = DEFAULTS.scoreboardDigitsDefault;
+    state.titleDigits = el.titleDigitsField.value;
+    updateScoreboard();
+  });
+
+  // ID для подключения — только цифры; при изменении перезапускаем опрос комнаты
+  el.connectIdField.addEventListener("input", () => {
+    el.connectIdField.value = el.connectIdField.value.replace(/\D/g, "").slice(0, 12);
+    state.connectId = el.connectIdField.value;
+    syncSyncLoop();
+  });
+
+  el.p2p.addEventListener("click", () => {
+    state.p2pConnected = !state.p2pConnected;
+    state.lastPingTime = Date.now();
+    updateP2P();
+  });
+
+  el.sendMessageButton.addEventListener("click", sendFakeCheckerMessage);
+
+  el.startStopButton.addEventListener("click", () => {
+    if (state.isChecking) { stopCheck(); return; }
+    startCheck();
+  });
+
+  // имитация пингов "друга", пока соединение установлено
+  setInterval(() => {
+    if (state.p2pConnected) state.lastPingTime = Date.now();
+    updateP2P();
+  }, 1000);
+
+  // чат во время проверки
+  el.chatInput.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const text = el.chatInput.value;
+    el.chatInput.value = "";
+    if (!state.isChecking || !text.trim()) return;
+
+    const arrow = DEFAULTS.chatArrow;
+    if (text.trim().startsWith("/")) {
+      addChat('<span class="c-red">&gt; </span><span class="c-white">Использование команд во время проверки отключено</span>');
+    } else {
+      addChat(
+        '<span class="c-white">[</span><span class="c-green">Вы </span><span class="c-gold">' + esc(arrow) +
+        '</span><span class="c-aqua"> Проверяющий</span><span class="c-white">]</span><span class="c-gold"> ' + esc(arrow) +
+        ' </span><span class="c-white">' + esc(text) + "</span>"
+      );
+      if (state.connectId && SYNC.room === state.connectId) {
+        syncSend(state.connectId, text.trim()).catch(() => {
+          addChat('<span class="c-red">&gt; </span><span class="c-white">Сообщение не отправлено: сервер синхронизации недоступен</span>', { ttl: 5000 });
+        });
+      }
+    }
+  });
+
+  // горячие клавиши: M — открыть/закрыть настройки, Esc — закрыть
+  window.addEventListener("keydown", e => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") {
+      if (e.key === "Escape") e.target.blur();
+      return;
+    }
+    if (e.code === "KeyM" && !e.repeat) {
+      e.preventDefault();
+      if (guiOpen) closeGui(); else openGui();
+    } else if (e.key === "Escape" && guiOpen) {
+      closeGui();
+    }
+  });
+
+  window.addEventListener("resize", () => { if (guiOpen) fitPanel(); });
+
+  /* ================= старт ================= */
+  rollStats();        // значения для скорборда во время проверки
+  loadFieldsFromState();
+  updateToggleTexts();
+  updateP2P();
+  updateScoreboard();
+  updateHud();
+  syncSyncLoop();
+  requestAnimationFrame(fitPanel);
+})();
+</script>
+</body>
+</html>
