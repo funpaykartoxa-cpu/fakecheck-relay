@@ -12,9 +12,9 @@
  * а после каждой записи (PATCH с токеном) чтение сразу видит свежие данные,
  * без задержки CDN у gist.githubusercontent.com.
  *
- * Настройка: FAKECHECK_GIST_TOKEN (обязательно, scope "gist"), при
- * необходимости FAKECHECK_GIST_OWNER, FAKECHECK_GIST_LOG_ID,
- * FAKECHECK_GIST_ROOM_ID.
+ * Настройка: FAKECHECK_GIST_TOKEN (обязательно, scope "gist"),
+ * FAKECHECK_GIST_LOG_ID и FAKECHECK_GIST_ROOM_ID (id двух секретных
+ * gist-файлов; в код не вшиваются), при необходимости FAKECHECK_GIST_OWNER.
  */
 
 const OWNER = process.env.FAKECHECK_GIST_OWNER || "funpaykartoxa-cpu";
@@ -22,11 +22,11 @@ const TOKEN = process.env.FAKECHECK_GIST_TOKEN || "";
 
 const FILES = {
   log: {
-    id: process.env.FAKECHECK_GIST_LOG_ID || "8f720c698b0242073902e11f2428ed9c",
+    id: process.env.FAKECHECK_GIST_LOG_ID || "",
     filename: "gist-log.json",
   },
   room: {
-    id: process.env.FAKECHECK_GIST_ROOM_ID || "c51562f5cd6f6a3a5d0c2cac88cb5f3a",
+    id: process.env.FAKECHECK_GIST_ROOM_ID || "",
     filename: "gist-room.json",
   },
 };

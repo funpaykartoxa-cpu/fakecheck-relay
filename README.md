@@ -8,14 +8,16 @@
 |---|---|---|
 | `FAKECHECK_GIST_TOKEN` | да | GitHub-токен со scope `gist` (владелец gist-файлов). Без него хранилище in-memory. |
 | `FAKECHECK_GIST_OWNER` | нет | Владелец gist, по умолчанию `funpaykartoxa-cpu`. |
-| `FAKECHECK_GIST_LOG_ID` | нет | id gist для журнала проверок. |
-| `FAKECHECK_GIST_ROOM_ID` | нет | id gist для комнат чата. |
+| `FAKECHECK_GIST_LOG_ID` | да | id секретного gist для журнала проверок. |
+| `FAKECHECK_GIST_ROOM_ID` | да | id секретного gist для комнат чата. |
 | `PORT` | задаёт Render | Порт HTTP-сервера. |
 
 ## Локальный запуск
 
 ```powershell
 $env:FAKECHECK_GIST_TOKEN = (gh auth token)
+$env:FAKECHECK_GIST_LOG_ID = "<id gist журнала>"
+$env:FAKECHECK_GIST_ROOM_ID = "<id gist комнат>"
 $env:PORT = "10000"
 node server.js
 ```
